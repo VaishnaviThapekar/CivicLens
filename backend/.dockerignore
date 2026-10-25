@@ -1,0 +1,12 @@
+# Backend .dockerignore
+__pycache__
+*.pyc
+*.pyo
+*.pyd
+.pytest_cache
+.env
+.env.local
+.coverage
+htmlcov/
+tests/
+civiclens.db

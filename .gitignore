@@ -16,6 +16,15 @@ __pycache__/
 venv/
 env/
 
+# Databases & Runtime Data
+*.db
+*.sqlite
+*.sqlite3
+
+# Uploads & Media (Preserve folder structure via .gitkeep)
+backend/uploads/*
+!backend/uploads/.gitkeep
+
 # Environment Variables & OS
 .env
 .env.local

@@ -1,8 +1,11 @@
 from sqlalchemy import Column, String, Float, Integer, DateTime, Text, JSON, Boolean
 from sqlalchemy.orm import declarative_base
-from datetime import datetime
+from datetime import datetime, timezone
 
 Base = declarative_base()
+
+def utc_now():
+    return datetime.now(timezone.utc)
 
 class UserModel(Base):
     __tablename__ = "users"
@@ -13,7 +16,7 @@ class UserModel(Base):
     role = Column(String, nullable=False, default="Citizen")
     hashed_password = Column(String, nullable=True)
     karma_points = Column(Integer, default=100)
-    created_at = Column(DateTime, default=datetime.utcnow)
+    created_at = Column(DateTime, default=utc_now)
 
 class ComplaintModel(Base):
     __tablename__ = "complaints"
@@ -36,8 +39,8 @@ class ComplaintModel(Base):
     verification_result = Column(JSON, nullable=True)
     citizen_feedback = Column(JSON, nullable=True)
     created_by_email = Column(String, nullable=False)
-    created_at = Column(DateTime, default=datetime.utcnow)
-    updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+    created_at = Column(DateTime, default=utc_now)
+    updated_at = Column(DateTime, default=utc_now, onupdate=utc_now)
 
 class AuditLogModel(Base):
     __tablename__ = "audit_logs"
@@ -47,7 +50,7 @@ class AuditLogModel(Base):
     actor_email = Column(String, nullable=False)
     action = Column(String, nullable=False)
     details = Column(JSON, nullable=True)
-    timestamp = Column(DateTime, default=datetime.utcnow)
+    timestamp = Column(DateTime, default=utc_now)
 
 class ContractorModel(Base):
     __tablename__ = "contractors"

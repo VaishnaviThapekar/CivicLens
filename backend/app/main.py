@@ -1,4 +1,5 @@
 import os
+from contextlib import asynccontextmanager
 from fastapi import FastAPI, HTTPException, WebSocket, WebSocketDisconnect, APIRouter, Depends
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import PlainTextResponse
@@ -18,16 +19,25 @@ from app.middleware.security_health import (
     generate_prometheus_metrics
 )
 
-# Initialize database schema on startup
-try:
-    init_db()
-except Exception as e:
-    print(f"Database initialization warning: {e}")
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    # Startup: Initialize database schema & seed initial accounts if empty
+    try:
+        init_db()
+    except Exception as e:
+        print(f"Database initialization warning: {e}")
+    yield
+    # Shutdown: Safely flush active in-memory collections to disk
+    try:
+        db_store._save_to_disk()
+    except Exception as e:
+        print(f"Datastore shutdown flush notice: {e}")
 
 app = FastAPI(
     title="CivicLens — AI-Powered Civic Intelligence API",
     description="Multimodal Civic Grievance Processing, Geospatial Incident Clustering, and AI Resolution Verification Engine.",
-    version="1.4.0"
+    version="1.4.0",
+    lifespan=lifespan
 )
 
 # Mount Security Headers & Rate Limiting Middlewares

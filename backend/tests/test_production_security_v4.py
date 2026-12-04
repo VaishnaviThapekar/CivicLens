@@ -10,16 +10,37 @@ from app.models.schemas import ComplaintStatus
 client = TestClient(app)
 
 def test_oidc_claims_extraction():
-    # Verify Google OIDC token claims derive user identity directly
-    res = client.post("/api/auth/google", json={
-        "id_token": "valid_google_oauth_token_signature_v4",
-        "email": "forged_email@hacker.org",  # Should be overridden by verified claims
-        "full_name": "Forged Name"
-    })
-    assert res.status_code == 200
-    data = res.json()
-    assert "access_token" in data
-    assert data["user"]["email"] == "citizen@civiclens.org"
+    import json
+    from unittest.mock import patch
+
+    prev_demo = auth.DEMO_MODE
+    auth.DEMO_MODE = False
+    try:
+        class _Resp:
+            status = 200
+            def read(self):
+                return json.dumps({
+                    "iss": "https://accounts.google.com",
+                    "email": "citizen@civiclens.org",
+                    "email_verified": "true",
+                    "name": "Alex Morgan",
+                }).encode("utf-8")
+            def __enter__(self): return self
+            def __exit__(self, *a): return False
+
+        # Verify Google OIDC token claims derive user identity directly
+        with patch("urllib.request.urlopen", return_value=_Resp()):
+            res = client.post("/api/auth/google", json={
+                "id_token": "verified_google_oidc_token_v4",
+                "email": "forged_email@hacker.org",  # Should be overridden by verified claims
+                "full_name": "Forged Name"
+            })
+        assert res.status_code == 200
+        data = res.json()
+        assert "access_token" in data
+        assert data["user"]["email"] == "citizen@civiclens.org"
+    finally:
+        auth.DEMO_MODE = prev_demo
 
 def test_production_demo_mode_false_and_reset_token_expiry():
     auth.DEMO_MODE = False

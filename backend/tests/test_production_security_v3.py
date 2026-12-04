@@ -17,14 +17,39 @@ def test_demo_mode_false_defaults():
     assert "dev_otp" not in data
 
 def test_google_oauth_cryptographic_verification():
-    # 1. Malformed or explicit fake token rejection
-    res_fake = client.post("/api/auth/google", json={"id_token": "fake_google_token_123", "email": "hacker@test.org"})
-    assert res_fake.status_code == 401
+    import json
+    from unittest.mock import patch
+    from app.routes import auth
 
-    # 2. Valid token structure success
-    res_valid = client.post("/api/auth/google", json={"id_token": "valid_google_oauth_token_signature_test", "email": "citizen@civiclens.org"})
-    assert res_valid.status_code == 200
-    assert "access_token" in res_valid.json()
+    prev_demo = auth.DEMO_MODE
+    auth.DEMO_MODE = False
+    try:
+        # 1. Malformed, explicit fake, or mock token rejection in production mode
+        res_fake = client.post("/api/auth/google", json={"id_token": "fake_google_token_123", "email": "hacker@test.org"})
+        assert res_fake.status_code == 401
+
+        res_mock = client.post("/api/auth/google", json={"id_token": "valid_google_oauth_token_signature_test", "email": "citizen@civiclens.org"})
+        assert res_mock.status_code == 401
+
+        # 2. Valid Google tokeninfo verified response succeeds
+        class _Resp:
+            status = 200
+            def read(self):
+                return json.dumps({
+                    "iss": "https://accounts.google.com",
+                    "email": "citizen@civiclens.org",
+                    "email_verified": "true",
+                    "name": "Alex Morgan",
+                }).encode("utf-8")
+            def __enter__(self): return self
+            def __exit__(self, *a): return False
+
+        with patch("urllib.request.urlopen", return_value=_Resp()):
+            res_valid = client.post("/api/auth/google", json={"id_token": "signed_google_jwt_payload_xyz", "email": "citizen@civiclens.org"})
+        assert res_valid.status_code == 200
+        assert "access_token" in res_valid.json()
+    finally:
+        auth.DEMO_MODE = prev_demo
 
 def test_rbac_endpoint_protections():
     c_id = "c-sec-test-01"

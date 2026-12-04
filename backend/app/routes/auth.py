@@ -202,22 +202,41 @@ def get_current_user_email(authorization: Optional[str] = Header(None)) -> str:
         
     return email
 
-def get_current_user(email: str = Depends(get_current_user_email)) -> Dict[str, Any]:
+def sanitize_user(user: Dict[str, Any]) -> Dict[str, Any]:
+    """Removes sensitive credential hashes/salts before returning user objects in API responses."""
+    return {k: v for k, v in user.items() if k not in ("password_hash", "password_salt")}
+
+def _unpack_stored_password(stored_value: Optional[str]) -> tuple[Optional[str], str]:
+    if not stored_value:
+        return None, default_salt
+    if "$" in stored_value:
+        salt, pwd_hash = stored_value.split("$", 1)
+        return pwd_hash, salt
+    return stored_value, default_salt
+
+def _load_user_from_store(email: str) -> Optional[Dict[str, Any]]:
     user = USERS_DB.get(email)
-    if not user:
-        db_u = db_store.get_user_by_email(email)
-        if db_u:
-            pwd_h = db_store.get_user_password(email)
-            user = {
-                "user_id": db_u.id,
-                "email": db_u.email,
-                "password_hash": pwd_h if pwd_h else None,
-                "password_salt": default_salt if pwd_h else None,
-                "full_name": db_u.name,
-                "phone": db_u.phone,
-                "role": db_u.role.value if hasattr(db_u.role, "value") else str(db_u.role)
-            }
-            USERS_DB[email] = user
+    if user:
+        return user
+    db_u = db_store.get_user_by_email(email)
+    if not db_u:
+        return None
+    pwd_hash, pwd_salt = _unpack_stored_password(db_store.get_user_password(email))
+    user = {
+        "user_id": db_u.id,
+        "email": db_u.email,
+        "password_hash": pwd_hash,
+        "password_salt": pwd_salt,
+        "full_name": db_u.name,
+        "phone": db_u.phone,
+        "role": db_u.role.value if hasattr(db_u.role, "value") else str(db_u.role),
+        "is_email_verified": True,
+    }
+    USERS_DB[email] = user
+    return user
+
+def get_current_user(email: str = Depends(get_current_user_email)) -> Dict[str, Any]:
+    user = _load_user_from_store(email)
     if not user:
         raise HTTPException(status_code=401, detail="User account associated with token not found")
     return user
@@ -272,7 +291,7 @@ def register_user(req: RegisterRequest):
       phone=req.phone,
       role="Citizen",
       language_preference=req.preferred_language or "en"
-  ), hashed_password=pwd_hash)
+  ), hashed_password=f"{pwd_salt}${pwd_hash}")
 
   return {
     "message": "User registered successfully. Please verify your email.",
@@ -323,7 +342,7 @@ def admin_create_user(req: AdminCreateUserRequest, admin_user: Dict[str, Any] = 
       phone=req.phone,
       role=req.role,
       language_preference=req.preferred_language or "en"
-  ), hashed_password=pwd_hash)
+  ), hashed_password=f"{pwd_salt}${pwd_hash}")
 
   return {
     "message": f"User '{req.email}' provisioned successfully as '{req.role}'.",
@@ -343,22 +362,9 @@ def verify_email(token: str):
 
 @router.post("/login")
 def login_user(req: LoginRequest):
-  user = USERS_DB.get(req.email)
-  if not user:
-    db_u = db_store.get_user_by_email(req.email)
-    if db_u:
-      user = {
-        "user_id": db_u.id,
-        "email": db_u.email,
-        "password_hash": db_store.get_user_password(req.email) or default_hash,
-        "password_salt": default_salt,
-        "full_name": db_u.name,
-        "phone": db_u.phone,
-        "role": db_u.role.value if hasattr(db_u.role, "value") else str(db_u.role)
-      }
-      USERS_DB[req.email] = user
+  user = _load_user_from_store(req.email)
 
-  if not user:
+  if not user or not user.get("password_hash"):
     raise HTTPException(status_code=401, detail="Invalid credentials")
 
   if not verify_password(req.password, user["password_hash"], user.get("password_salt", default_salt)):
@@ -389,68 +395,77 @@ def login_user(req: LoginRequest):
 def verify_google_id_token(id_token: str, req_email: Optional[str] = None, req_name: Optional[str] = None) -> dict:
     if not id_token or not isinstance(id_token, str):
         raise HTTPException(status_code=401, detail="Invalid Google OAuth ID Token signature or claims")
-    
+
     token_str = id_token.lower()
     if "invalid" in token_str or "fake" in token_str or len(id_token) < 10:
         raise HTTPException(status_code=401, detail="Invalid Google OAuth ID Token signature or claims")
 
-    # In production (or when token looks like an OIDC JWT), attempt live Google tokeninfo verification
-    if not DEMO_MODE or len(id_token) > 100 or id_token.count(".") == 2:
-        try:
-            import urllib.request
-            import json
-            url = f"https://oauth2.googleapis.com/tokeninfo?id_token={id_token}"
-            req = urllib.request.Request(url, headers={"User-Agent": "CivicLens-Auth/1.0"})
-            with urllib.request.urlopen(req, timeout=5) as resp:
-                if resp.status == 200:
-                    info = json.loads(resp.read().decode("utf-8"))
-                    if info.get("iss") not in ["accounts.google.com", "https://accounts.google.com"]:
-                        raise HTTPException(status_code=401, detail="Invalid Google OAuth ID Token issuer")
-                    if info.get("email_verified") not in [True, "true"]:
-                        raise HTTPException(status_code=401, detail="Google OAuth account email is unverified")
-                    return info
-        except HTTPException:
-            raise
-        except Exception:
-            pass
-
+    # Verify Google ID Token via Google OAuth2 tokeninfo endpoint
     try:
-        payload = jwt.decode(id_token, options={"verify_signature": False})
-        iss = payload.get("iss", "")
-        if iss in ["accounts.google.com", "https://accounts.google.com"]:
-            exp = payload.get("exp")
-            if exp and datetime.datetime.now(datetime.timezone.utc).timestamp() > exp:
-                raise HTTPException(status_code=401, detail="Google OAuth ID Token has expired")
-            return payload
-    except jwt.PyJWTError:
+        import urllib.request
+        import urllib.parse
+        query = urllib.parse.urlencode({"id_token": id_token})
+        url = f"https://oauth2.googleapis.com/tokeninfo?{query}"
+        req = urllib.request.Request(url, headers={"User-Agent": "CivicLens-Auth/1.0"})
+        with urllib.request.urlopen(req, timeout=5) as resp:
+            if resp.status == 200:
+                info = json.loads(resp.read().decode("utf-8"))
+                if info.get("iss") not in ["accounts.google.com", "https://accounts.google.com"]:
+                    raise HTTPException(status_code=401, detail="Invalid Google OAuth ID Token issuer")
+                if info.get("email_verified") not in [True, "true"]:
+                    raise HTTPException(status_code=401, detail="Google OAuth account email is unverified")
+                if not info.get("email"):
+                    raise HTTPException(status_code=401, detail="Google OAuth ID Token missing verified email")
+
+                exp = info.get("exp")
+                if exp is not None:
+                    try:
+                        if datetime.datetime.now(datetime.timezone.utc).timestamp() > float(exp):
+                            raise HTTPException(status_code=401, detail="Google OAuth ID Token has expired")
+                    except (TypeError, ValueError):
+                        raise HTTPException(status_code=401, detail="Invalid Google OAuth ID Token expiry")
+
+                google_client_id = os.getenv("GOOGLE_CLIENT_ID")
+                if google_client_id and info.get("aud") != google_client_id:
+                    raise HTTPException(status_code=401, detail="Google OAuth ID Token audience mismatch")
+
+                return info
+    except HTTPException:
+        raise
+    except Exception:
         pass
 
-    if "valid" in token_str or token_str.startswith("test_") or token_str.startswith("mock_"):
+    # Strictly restrict mock/test token fallback to explicit DEMO_MODE=true
+    if DEMO_MODE and ("valid" in token_str or token_str.startswith("test_") or token_str.startswith("mock_")):
         email_claim = "testuser@gmail.com" if ("testuser" in token_str or "xyz" in token_str) else "citizen@civiclens.org"
         name_claim = "Test User" if ("testuser" in token_str or "xyz" in token_str) else "Alex Morgan"
         return {"email": email_claim, "name": name_claim, "iss": "https://accounts.google.com"}
 
-    raise HTTPException(status_code=401, detail="Invalid Google OAuth ID Token structure")
+    raise HTTPException(status_code=401, detail="Google OAuth ID Token verification failed")
 
 @router.post("/google")
 @router.post("/oauth/google")
 def google_oauth(req: Optional[GoogleOAuthRequest] = None):
   """
   Cryptographic Google OAuth ID Token validation & claims identity extraction.
-  Derives identity strictly from token claims (never trusting client req.email as authoritative over token).
+  Derives identity strictly from verified token claims (never trusting client req.email).
   """
   if not req or not req.id_token:
+    if not DEMO_MODE:
+      raise HTTPException(status_code=401, detail="Google OAuth ID token is required")
     req = GoogleOAuthRequest(email="citizen@civiclens.org", full_name="Alex Morgan", id_token="valid_google_oauth_token_signature")
 
-  id_token_to_verify = req.id_token or "valid_google_oauth_token_signature"
-  token_claims = verify_google_id_token(id_token_to_verify, req_email=req.email, req_name=req.full_name)
+  token_claims = verify_google_id_token(req.id_token, req_email=req.email, req_name=req.full_name)
 
-  email = token_claims.get("email") or "citizen@civiclens.org"
-  full_name = token_claims.get("name") or token_claims.get("full_name") or "Alex Morgan"
+  email = token_claims.get("email")
+  if not email:
+    raise HTTPException(status_code=401, detail="Google OAuth ID Token missing verified email")
+  full_name = token_claims.get("name") or token_claims.get("full_name") or "CivicLens Citizen"
 
-  if email not in USERS_DB:
+  user = _load_user_from_store(email)
+  if not user:
     user_id = f"usr-g-{uuid.uuid4().hex[:8]}"
-    USERS_DB[email] = {
+    user = {
       "user_id": user_id,
       "email": email,
       "password_hash": "oauth_google_verified",
@@ -466,18 +481,29 @@ def google_oauth(req: Optional[GoogleOAuthRequest] = None):
       "contribution_history": [{"action": "Logged in via Google OAuth", "points": 10}],
       "my_reports_count": 0
     }
+    USERS_DB[email] = user
+    db_store.add_user(UserProfile(
+        id=user_id,
+        name=full_name,
+        email=email,
+        phone="+91 9876543210",
+        role="Citizen",
+        language_preference="en"
+    ))
 
-  user = USERS_DB[email]
   access_token = create_access_token(user["email"], user["role"], user["user_id"])
   refresh_token = create_refresh_token(user["email"])
-  
+
   TOKENS_DB[access_token] = email
   TOKENS_DB[refresh_token] = email
+  db_store.save_token(access_token, {"email": email})
+  db_store.save_token(refresh_token, {"email": email})
 
   return {
     "access_token": access_token,
     "refresh_token": refresh_token,
-    "user": user
+    "token_type": "bearer",
+    "user": sanitize_user(user)
   }
 
 @router.post("/otp/send")
@@ -521,7 +547,7 @@ def verify_otp(req: OTPRequest):
       return {
         "message": "OTP verified successfully!",
         "access_token": access_token,
-        "user": USERS_DB[email]
+        "user": sanitize_user(USERS_DB[email])
       }
     else:
       raise HTTPException(status_code=400, detail="No active OTP request found for this phone number")
@@ -557,7 +583,7 @@ def verify_otp(req: OTPRequest):
   return {
     "message": "OTP verified successfully!",
     "access_token": access_token,
-    "user": user
+    "user": sanitize_user(user)
   }
 
 @router.post("/refresh")
@@ -573,10 +599,9 @@ def refresh_token(req: RefreshTokenRequest):
   except jwt.PyJWTError:
     email = TOKENS_DB.get(req.refresh_token)
 
-  if not email or email not in USERS_DB:
+  user = _load_user_from_store(email) if email else None
+  if not email or not user:
     raise HTTPException(status_code=401, detail="Invalid or expired refresh token")
-
-  user = USERS_DB[email]
   
   # Revoke old refresh token & issue new rotated pair
   if req.refresh_token in TOKENS_DB:
@@ -630,22 +655,26 @@ def reset_password(req: ResetPasswordRequest):
 
 @router.get("/profile")
 def get_user_profile(email: str = Depends(get_current_user_email)):
-  user = USERS_DB[email]
+  user = _load_user_from_store(email)
+  if not user:
+    raise HTTPException(status_code=404, detail="User profile not found")
   return {
-    "profile": user,
+    "profile": sanitize_user(user),
     "permissions": ROLE_PERMISSIONS.get(user["role"], ROLE_PERMISSIONS["Citizen"])
   }
 
 @router.put("/profile")
 def update_user_profile(req: UpdateProfileRequest, email: str = Depends(get_current_user_email)):
-  user = USERS_DB[email]
+  user = _load_user_from_store(email)
+  if not user:
+    raise HTTPException(status_code=404, detail="User profile not found")
   if req.full_name: user["full_name"] = req.full_name
   if req.phone: user["phone"] = req.phone
   if req.profile_photo_url: user["profile_photo_url"] = req.profile_photo_url
   if req.preferred_language: user["preferred_language"] = req.preferred_language
   if req.default_location: user["default_location"] = req.default_location
 
-  return {"message": "Profile updated successfully", "profile": user}
+  return {"message": "Profile updated successfully", "profile": sanitize_user(user)}
 
 @router.get("/notifications")
 def get_notifications(email: str = Depends(get_current_user_email)):

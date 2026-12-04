@@ -1,4 +1,4 @@
-from sqlalchemy import Column, String, Float, Integer, DateTime, Text, JSON, Boolean
+from sqlalchemy import Column, String, Float, Integer, DateTime, Text, JSON
 from sqlalchemy.orm import declarative_base
 from datetime import datetime, timezone
 
@@ -16,6 +16,7 @@ class UserModel(Base):
     role = Column(String, nullable=False, default="Citizen")
     hashed_password = Column(String, nullable=True)
     karma_points = Column(Integer, default=100)
+    payload = Column(JSON, nullable=True)
     created_at = Column(DateTime, default=utc_now)
 
 class ComplaintModel(Base):
@@ -39,6 +40,7 @@ class ComplaintModel(Base):
     verification_result = Column(JSON, nullable=True)
     citizen_feedback = Column(JSON, nullable=True)
     created_by_email = Column(String, nullable=False)
+    payload = Column(JSON, nullable=True)
     created_at = Column(DateTime, default=utc_now)
     updated_at = Column(DateTime, default=utc_now, onupdate=utc_now)
 
@@ -61,3 +63,27 @@ class ContractorModel(Base):
     sla_compliance_rate = Column(Float, default=95.0)
     quality_rating = Column(Float, default=4.5)
     active_assignments = Column(Integer, default=0)
+
+class TokenModel(Base):
+    __tablename__ = "tokens"
+
+    token = Column(String, primary_key=True)
+    email = Column(String, nullable=False, index=True)
+    payload = Column(JSON, nullable=True)
+    created_at = Column(DateTime, default=utc_now)
+
+class CommentModel(Base):
+    __tablename__ = "comments"
+
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    complaint_id = Column(String, nullable=False, index=True)
+    payload = Column(JSON, nullable=False)
+    created_at = Column(DateTime, default=utc_now)
+
+class AttachmentModel(Base):
+    __tablename__ = "attachments"
+
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    complaint_id = Column(String, nullable=False, index=True)
+    payload = Column(JSON, nullable=False)
+    created_at = Column(DateTime, default=utc_now)

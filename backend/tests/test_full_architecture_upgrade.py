@@ -27,34 +27,61 @@ def test_strict_401_authentication_rejection():
 
 def test_otp_expiry_and_rate_limiting():
     from app.routes import auth
+    prev_demo = auth.DEMO_MODE
     auth.DEMO_MODE = True
-    # Dispatch OTP
-    res_send = client.post("/api/auth/otp/send", json={"phone": "+91 9998887776"})
-    assert res_send.status_code == 200
-    data = res_send.json()
-    assert "dev_otp" in data
-    dev_otp = data["dev_otp"]
-    
-    # Verify 3 failed attempts trigger rate limit 429
-    phone = "+91 9998887776"
-    for _ in range(3):
-        res_fail = client.post("/api/auth/otp/verify", json={"phone": phone, "otp": "000000"})
-        assert res_fail.status_code == 400
-        
-    res_rate_limit = client.post("/api/auth/otp/verify", json={"phone": phone, "otp": dev_otp})
-    assert res_rate_limit.status_code == 429
+    try:
+        # Dispatch OTP
+        res_send = client.post("/api/auth/otp/send", json={"phone": "+91 9998887776"})
+        assert res_send.status_code == 200
+        data = res_send.json()
+        assert "dev_otp" in data
+        dev_otp = data["dev_otp"]
+
+        # Verify 3 failed attempts trigger rate limit 429
+        phone = "+91 9998887776"
+        for _ in range(3):
+            res_fail = client.post("/api/auth/otp/verify", json={"phone": phone, "otp": "000000"})
+            assert res_fail.status_code == 400
+
+        res_rate_limit = client.post("/api/auth/otp/verify", json={"phone": phone, "otp": dev_otp})
+        assert res_rate_limit.status_code == 429
+    finally:
+        auth.DEMO_MODE = prev_demo
 
 def test_google_oauth_token_provisioning():
-    res_g = client.post("/api/auth/google", json={"email": "testuser@gmail.com", "full_name": "Test User", "id_token": "valid_token_xyz"})
-    assert res_g.status_code == 200
-    data = res_g.json()
-    assert "access_token" in data
-    access_token = data["access_token"]
-    
-    # Use provisioned token to access profile
-    res_prof = client.get("/api/auth/profile", headers={"Authorization": f"Bearer {access_token}"})
-    assert res_prof.status_code == 200
-    assert res_prof.json()["profile"]["email"] == "testuser@gmail.com"
+    import json
+    from unittest.mock import patch
+    from app.routes import auth
+
+    prev_demo = auth.DEMO_MODE
+    auth.DEMO_MODE = False
+    try:
+        class _Resp:
+            status = 200
+            def read(self):
+                return json.dumps({
+                    "iss": "https://accounts.google.com",
+                    "email": "testuser@gmail.com",
+                    "email_verified": "true",
+                    "name": "Test User",
+                }).encode("utf-8")
+            def __enter__(self): return self
+            def __exit__(self, *a): return False
+
+        with patch("urllib.request.urlopen", return_value=_Resp()):
+            res_g = client.post("/api/auth/google", json={"email": "forged@gmail.com", "full_name": "Forged", "id_token": "signed_google_token_xyz"})
+        assert res_g.status_code == 200
+        data = res_g.json()
+        assert "access_token" in data
+        access_token = data["access_token"]
+
+        # Use provisioned token to access profile
+        res_prof = client.get("/api/auth/profile", headers={"Authorization": f"Bearer {access_token}"})
+        assert res_prof.status_code == 200
+        assert res_prof.json()["profile"]["email"] == "testuser@gmail.com"
+        assert "password_hash" not in res_prof.json()["profile"]
+    finally:
+        auth.DEMO_MODE = prev_demo
 
 def test_media_upload_endpoint():
     token = create_access_token("citizen@civiclens.org", "Citizen", "usr-citizen-001")

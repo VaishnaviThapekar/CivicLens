@@ -1,5 +1,5 @@
 import os
-from sqlalchemy import create_engine
+from sqlalchemy import create_engine, inspect, text
 from sqlalchemy.orm import sessionmaker
 from app.db.models import Base, UserModel
 
@@ -16,9 +16,24 @@ engine = create_engine(
 
 SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
 
+def _ensure_payload_columns():
+    """Adds payload JSON columns to existing tables when upgrading pre-existing databases."""
+    try:
+        inspector = inspect(engine)
+        for table_name in ("users", "complaints"):
+            if inspector.has_table(table_name):
+                cols = {c["name"] for c in inspector.get_columns(table_name)}
+                if "payload" not in cols:
+                    col_type = "JSONB" if DATABASE_URL.startswith("postgresql") else "JSON"
+                    with engine.begin() as conn:
+                        conn.execute(text(f"ALTER TABLE {table_name} ADD COLUMN payload {col_type}"))
+    except Exception as err:
+        print(f"Schema migration notice: {err}")
+
 def init_db():
     """Initializes schema tables and seeds default user records if table is empty."""
     Base.metadata.create_all(bind=engine)
+    _ensure_payload_columns()
     db = SessionLocal()
     try:
         if db.query(UserModel).count() == 0:
@@ -30,7 +45,14 @@ def init_db():
                     email=email,
                     role=udata.get("role", "Citizen"),
                     hashed_password=udata.get("password_hash"),
-                    karma_points=100
+                    karma_points=100,
+                    payload={
+                        "id": udata.get("user_id"),
+                        "name": udata.get("full_name"),
+                        "email": email,
+                        "phone": udata.get("phone"),
+                        "role": udata.get("role", "Citizen"),
+                    },
                 )
                 db.add(user_record)
             db.commit()

@@ -55,6 +55,11 @@ jobs:
           cd frontend
           npm ci
 
+      - name: Typecheck Next.js frontend
+        run: |
+          cd frontend
+          npx tsc --noEmit
+
       - name: Build Next.js frontend
         run: |
           cd frontend

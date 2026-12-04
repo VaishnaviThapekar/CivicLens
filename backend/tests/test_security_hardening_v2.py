@@ -8,7 +8,22 @@ from app.models.schemas import Complaint, ComplaintStatus, PriorityLevel, Compla
 
 client = TestClient(app)
 
+def _cleanup_user(email: str):
+    from app.db.store import db_store
+    from app.db.session import SessionLocal
+    from app.db.models import UserModel
+    USERS_DB.pop(email, None)
+    db_store.users.pop(email, None)
+    db_store.user_passwords.pop(email, None)
+    db = SessionLocal()
+    try:
+        db.query(UserModel).filter(UserModel.email == email).delete()
+        db.commit()
+    finally:
+        db.close()
+
 def test_public_registration_forces_citizen_role():
+    _cleanup_user("attacker@civiclens.org")
     # Attacker tries submitting role="Administrator" on public register
     res = client.post("/api/auth/register", json={
         "email": "attacker@civiclens.org",
@@ -23,6 +38,7 @@ def test_public_registration_forces_citizen_role():
     assert USERS_DB["attacker@civiclens.org"]["role"] == "Citizen"
 
 def test_admin_create_user_endpoint_rbac():
+    _cleanup_user("officer.new@civiclens.org")
     # Non-admin user attempts access
     citizen_token = create_access_token("citizen@civiclens.org", "Citizen", "usr-citizen-001")
     res_forbidden = client.post(

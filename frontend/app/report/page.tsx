@@ -6,7 +6,7 @@ import {
   Camera, Mic, Video, FileText, MapPin, Send, Sparkles, CheckCircle2,
   Upload, RefreshCw, Box, ArrowRight, Save, Trash2, ShieldAlert, Clock, Info
 } from "lucide-react";
-import { submitComplaint } from "@/lib/api";
+import { submitComplaint, apiFetch } from "@/lib/api";
 import ARDefectScanner from "@/components/ARDefectScanner";
 
 const CIVIC_CATEGORIES = [
@@ -64,9 +64,8 @@ export default function MultimodalReportPage() {
     setWaLoading(true);
     setWaReply(null);
     try {
-      const res = await fetch("http://localhost:8000/api/complaints/whatsapp-simulate", {
+      const res = await apiFetch("/complaints/whatsapp-simulate", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           sender_phone: "+91 98765 43210",
           message_text: waMessage,
@@ -74,9 +73,13 @@ export default function MultimodalReportPage() {
         })
       });
       const data = await res.json();
+      if (!res.ok) {
+        setWaReply(`⚠️ ${data.detail || "Please sign in first to submit via WhatsApp simulation."}`);
+        return;
+      }
       setWaReply(data.whatsapp_reply_text);
     } catch (e) {
-      setWaReply("✅ WhatsApp Bot (+91 98765 24820):\nThank you! Report logged under Ticket #CL-WA-20260824.");
+      setWaReply("⚠️ Unable to reach CivicLens WhatsApp webhook right now.");
     } finally {
       setWaLoading(false);
     }

@@ -6,9 +6,7 @@ import {
   ShieldAlert, ShieldCheck, UserCheck, AlertTriangle, FileText,
   Award, RefreshCw, Sparkles, Building2, AlertCircle, Download, CheckCircle2
 } from "lucide-react";
-import { fetchUserProfile } from "@/lib/api";
-
-const API_BASE = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000/api";
+import { fetchUserProfile, apiFetch, getAuditPdfUrl } from "@/lib/api";
 
 export default function SupervisorPortal() {
   const router = useRouter();
@@ -20,8 +18,8 @@ export default function SupervisorPortal() {
   const loadSupervisorData = async () => {
     setLoading(true);
     try {
-      const cRes = await fetch(`${API_BASE}/supervisor/contractors`);
-      const aRes = await fetch(`${API_BASE}/supervisor/audit-log`);
+      const cRes = await apiFetch("/supervisor/contractors");
+      const aRes = await apiFetch("/supervisor/audit-log");
       if (cRes.ok) setContractors(await cRes.json());
       if (aRes.ok) setAuditLog(await aRes.json());
     } catch (err) {
@@ -35,17 +33,14 @@ export default function SupervisorPortal() {
     const verifyAccess = async () => {
       try {
         const u = await fetchUserProfile();
-        const r = u.role?.value || u.role || "";
+        const r = u.profile?.role?.value || u.profile?.role || u.role?.value || u.role || "";
         if (!["Supervisor", "Administrator"].includes(r)) {
           router.push("/auth");
           return;
         }
       } catch {
-        const stored = localStorage.getItem("civiclens_user");
-        if (!stored) {
-          router.push("/auth");
-          return;
-        }
+        router.push("/auth");
+        return;
       }
       loadSupervisorData();
     };
@@ -54,7 +49,7 @@ export default function SupervisorPortal() {
 
   const handleSyncCPGRAMS = async (complaintId: string = "c-101") => {
     try {
-      const res = await fetch(`${API_BASE}/supervisor/cpgrams/sync/${complaintId}`, {
+      const res = await apiFetch(`/supervisor/cpgrams/sync/${complaintId}`, {
         method: "POST"
       });
       if (res.ok) {
@@ -80,7 +75,7 @@ export default function SupervisorPortal() {
 
         <div className="flex items-center gap-3">
           <a
-            href="http://localhost:8000/api/intelligence/export-audit-pdf"
+            href={getAuditPdfUrl()}
             target="_blank"
             rel="noreferrer"
             className="px-4 py-2 rounded-xl bg-[#287C73] hover:bg-[#1F645D] text-white text-xs font-bold flex items-center gap-2 border border-[#287C73]"

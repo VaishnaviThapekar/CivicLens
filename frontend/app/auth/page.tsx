@@ -6,7 +6,7 @@ import { useRouter } from "next/navigation";
 import {
   Lock, Mail, User, Phone, ShieldCheck, ArrowRight, Sparkles, CheckCircle2, RefreshCw, KeyRound, Smartphone
 } from "lucide-react";
-import { loginUser, registerUser } from "@/lib/api";
+import { loginUser, registerUser, googleOAuthLogin, persistAuthSession } from "@/lib/api";
 
 export default function AuthPage() {
   const router = useRouter();
@@ -41,8 +41,7 @@ export default function AuthPage() {
     try {
       const res = await loginUser({ email: loginEmail, password: loginPassword });
       setSuccessMsg(`Welcome back, ${res.user.full_name}! Redirecting...`);
-      localStorage.setItem("civiclens_token", res.access_token);
-      localStorage.setItem("civiclens_user", JSON.stringify(res.user));
+      persistAuthSession(res);
 
       setTimeout(() => {
         if (res.user.role === "Officer") router.push("/officer");
@@ -85,12 +84,32 @@ export default function AuthPage() {
     }
   };
 
-  const handleGoogleOAuth = () => {
+  const handleGoogleOAuth = async () => {
+    setErrorMsg("");
+    setSuccessMsg("");
+    const idToken = window.prompt("Enter your verified Google OAuth ID Token (OIDC credential):");
+    if (!idToken || !idToken.trim()) {
+      setErrorMsg("Google OAuth sign-in cancelled. A valid Google ID token is required.");
+      return;
+    }
+
     setLoading(true);
-    setTimeout(() => {
-      setSuccessMsg("Google OAuth authentication verified! Logging in as Vaishnavi...");
-      setTimeout(() => router.push("/citizen"), 1000);
-    }, 800);
+    try {
+      const res = await googleOAuthLogin(idToken.trim());
+      persistAuthSession(res);
+      setSuccessMsg(`Google OAuth verified for ${res.user?.full_name || res.user?.email}! Redirecting...`);
+      const role = res.user?.role;
+      setTimeout(() => {
+        if (role === "Officer") router.push("/officer");
+        else if (role === "Supervisor") router.push("/supervisor");
+        else if (role === "Administrator") router.push("/admin");
+        else router.push("/citizen");
+      }, 900);
+    } catch (err: any) {
+      setErrorMsg(err.message || "Google OAuth token verification failed.");
+    } finally {
+      setLoading(false);
+    }
   };
 
   return (

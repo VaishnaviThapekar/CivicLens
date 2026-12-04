@@ -38,17 +38,14 @@ export default function OfficerCommandCenter() {
     const verifyAccess = async () => {
       try {
         const u = await fetchUserProfile();
-        const r = u.role?.value || u.role || "";
+        const r = u.profile?.role?.value || u.profile?.role || u.role?.value || u.role || "";
         if (!["Officer", "Supervisor", "Administrator"].includes(r)) {
           router.push("/auth");
           return;
         }
       } catch {
-        const stored = localStorage.getItem("civiclens_user");
-        if (!stored) {
-          router.push("/auth");
-          return;
-        }
+        router.push("/auth");
+        return;
       }
       loadData();
     };

@@ -1,5 +1,10 @@
-// Bug 26 & 38 Fix: Configurable API base URL with production environment variable support
-const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000/api";
+// Configurable API base URL with production environment variable support
+export const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000/api";
+
+export function getAuditPdfUrl(wardName?: string): string {
+  const base = `${API_BASE_URL}/intelligence/export-audit-pdf`;
+  return wardName ? `${base}?ward_name=${encodeURIComponent(wardName)}` : base;
+}
 
 // Strict TypeScript interfaces replacing 'any' types
 export interface LocationDataPayload {
@@ -54,7 +59,38 @@ export interface AuthLoginPayload {
   otp?: string;
 }
 
-// Bug 39 Fix: Helper function to extract detailed backend validation errors
+export function getStoredAccessToken(): string | null {
+  if (typeof window === "undefined") return null;
+  return (
+    localStorage.getItem("civiclens_token") ||
+    localStorage.getItem("civiclens_auth_token") ||
+    localStorage.getItem("token") ||
+    localStorage.getItem("access_token")
+  );
+}
+
+export function persistAuthSession(data: { access_token: string; refresh_token?: string; user?: any }) {
+  if (typeof window === "undefined") return;
+  localStorage.setItem("civiclens_token", data.access_token);
+  if (data.refresh_token) {
+    localStorage.setItem("civiclens_refresh_token", data.refresh_token);
+  }
+  if (data.user) {
+    localStorage.setItem("civiclens_user", JSON.stringify(data.user));
+  }
+}
+
+export function clearAuthSession() {
+  if (typeof window === "undefined") return;
+  localStorage.removeItem("civiclens_token");
+  localStorage.removeItem("civiclens_auth_token");
+  localStorage.removeItem("civiclens_refresh_token");
+  localStorage.removeItem("token");
+  localStorage.removeItem("access_token");
+  localStorage.removeItem("civiclens_user");
+}
+
+// Helper function to extract detailed backend validation errors
 async function handleResponseError(res: Response, fallbackMsg: string): Promise<never> {
   let errorDetail = fallbackMsg;
   try {
@@ -66,24 +102,61 @@ async function handleResponseError(res: Response, fallbackMsg: string): Promise<
   throw new Error(typeof errorDetail === "string" ? errorDetail : JSON.stringify(errorDetail));
 }
 
-// Bug 27 Fix: Centralized API Client helper attaching Authorization: Bearer <token>
-export async function apiFetch(endpoint: string, options: RequestInit = {}) {
+async function tryRefreshAccessToken(): Promise<string | null> {
+  if (typeof window === "undefined") return null;
+  const refreshToken = localStorage.getItem("civiclens_refresh_token");
+  if (!refreshToken) return null;
+
+  try {
+    const res = await fetch(`${API_BASE_URL}/auth/refresh`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ refresh_token: refreshToken })
+    });
+    if (!res.ok) {
+      clearAuthSession();
+      return null;
+    }
+    const data = await res.json();
+    if (data.access_token) {
+      persistAuthSession({
+        access_token: data.access_token,
+        refresh_token: data.refresh_token
+      });
+      return data.access_token;
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+// Centralized API Client helper attaching Authorization: Bearer <token> with refresh retry
+export async function apiFetch(endpoint: string, options: RequestInit = {}, _retry = true): Promise<Response> {
   const headers: Record<string, string> = {
     "Content-Type": "application/json",
     ...(options.headers as Record<string, string> || {})
   };
 
-  if (typeof window !== "undefined") {
-    const token = localStorage.getItem("civiclens_auth_token") || 
-                  localStorage.getItem("token") || 
-                  localStorage.getItem("access_token");
-    if (token && !headers["Authorization"]) {
-      headers["Authorization"] = token.startsWith("Bearer ") ? token : `Bearer ${token}`;
+  const token = getStoredAccessToken();
+  if (token && !headers["Authorization"]) {
+    headers["Authorization"] = token.startsWith("Bearer ") ? token : `Bearer ${token}`;
+  }
+
+  const url = endpoint.startsWith("http")
+    ? endpoint
+    : `${API_BASE_URL}${endpoint.startsWith("/") ? "" : "/"}${endpoint}`;
+
+  const res = await fetch(url, { ...options, headers });
+
+  if (res.status === 401 && _retry && !endpoint.includes("/auth/")) {
+    const newToken = await tryRefreshAccessToken();
+    if (newToken) {
+      headers["Authorization"] = `Bearer ${newToken}`;
+      return fetch(url, { ...options, headers });
     }
   }
 
-  const url = endpoint.startsWith("http") ? endpoint : `${API_BASE_URL}${endpoint.startsWith("/") ? "" : "/"}${endpoint}`;
-  const res = await fetch(url, { ...options, headers });
   return res;
 }
 
@@ -139,6 +212,15 @@ export async function loginUser(payload: AuthLoginPayload) {
     body: JSON.stringify(payload)
   });
   if (!res.ok) await handleResponseError(res, "Login failed");
+  return res.json();
+}
+
+export async function googleOAuthLogin(idToken: string) {
+  const res = await apiFetch("/auth/google", {
+    method: "POST",
+    body: JSON.stringify({ id_token: idToken })
+  });
+  if (!res.ok) await handleResponseError(res, "Google OAuth verification failed");
   return res.json();
 }
 

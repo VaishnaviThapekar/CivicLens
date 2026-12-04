@@ -8,6 +8,7 @@ import {
   Vote, Award, Check
 } from "lucide-react";
 import MapVisualizer from "@/components/MapVisualizer";
+import { apiFetch } from "@/lib/api";
 
 const SPATIAL_HOTSPOTS = [
   {
@@ -70,7 +71,7 @@ export default function PublicCityExploration() {
 
   const fetchProposals = async () => {
     try {
-      const res = await fetch("http://localhost:8000/api/intelligence/governance/proposals");
+      const res = await apiFetch("/intelligence/governance/proposals");
       if (res.ok) {
         setProposals(await res.json());
       }
@@ -81,11 +82,14 @@ export default function PublicCityExploration() {
 
   const handleVote = async (propId: string) => {
     try {
-      const res = await fetch("http://localhost:8000/api/intelligence/governance/proposals/vote", {
+      const res = await apiFetch("/intelligence/governance/proposals/vote", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ proposal_id: propId, karma_pts: 50 })
+        body: JSON.stringify({ proposal_id: propId })
       });
+      if (res.status === 401) {
+        alert("Please sign in first to cast a karma-weighted vote.");
+        return;
+      }
       if (res.ok) {
         setVotedProposalId(propId);
         await fetchProposals();

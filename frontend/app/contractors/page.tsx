@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { Award, ShieldAlert, CheckCircle2, AlertTriangle, Building, ShieldCheck, FileCheck } from "lucide-react";
+import { apiFetch } from "@/lib/api";
 
 export default function ContractorScorecardPage() {
   const [contractors, setContractors] = useState<any[]>([]);
@@ -9,14 +10,11 @@ export default function ContractorScorecardPage() {
   useEffect(() => {
     async function loadData() {
       try {
-        const token = localStorage.getItem("civiclens_token");
-        const headers: any = {};
-        if (token) headers["Authorization"] = `Bearer ${token}`;
-        const res = await fetch("http://localhost:8000/api/intelligence/contractors/scorecard", { headers });
+        const res = await apiFetch("/intelligence/contractors/scorecard");
         if (res.ok) {
           setContractors(await res.json());
         } else {
-          const fallback = await fetch("http://localhost:8000/api/intelligence/governance/contractors");
+          const fallback = await apiFetch("/intelligence/governance/contractors");
           if (fallback.ok) setContractors(await fallback.json());
         }
       } catch (e) {

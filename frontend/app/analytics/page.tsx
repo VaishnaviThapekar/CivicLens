@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { BarChart3, Zap, ShieldAlert, TrendingUp, AlertTriangle, Activity, Wifi, Radio, Plane, Truck, Wrench, Layers } from "lucide-react";
-import { fetchPredictiveRisks } from "@/lib/api";
+import { fetchPredictiveRisks, apiFetch, getAuditPdfUrl } from "@/lib/api";
 import CPGRAMSSyncBadge from "@/components/CPGRAMSSyncBadge";
 import IoTSensorWidget from "@/components/IoTSensorWidget";
 
@@ -17,8 +17,8 @@ export default function PredictiveAnalyticsPage() {
       setRisks(data);
 
       try {
-        const mRes = await fetch("http://localhost:8000/api/intelligence/material-quantify");
-        const tRes = await fetch("http://localhost:8000/api/intelligence/thermal-leaks");
+        const mRes = await apiFetch("/intelligence/material-quantify");
+        const tRes = await apiFetch("/intelligence/thermal-leaks");
         if (mRes.ok) setMaterials(await mRes.json());
         if (tRes.ok) setThermalLeaks(await tRes.json());
       } catch (e) {
@@ -42,7 +42,7 @@ export default function PredictiveAnalyticsPage() {
         </div>
 
         <a
-          href="http://localhost:8000/api/intelligence/export-audit-pdf"
+          href={getAuditPdfUrl()}
           target="_blank"
           rel="noreferrer"
           className="px-5 py-3 rounded-2xl bg-[#287C73] hover:bg-[#1F645D] text-white font-extrabold text-xs shadow-md flex items-center gap-2 transition-all shrink-0 hover:scale-[1.02] teal-glow"

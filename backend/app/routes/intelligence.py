@@ -278,6 +278,18 @@ def get_drone_inspection_feed(user: Dict[str, Any] = Depends(get_current_user)):
     """Returns drone aerial inspection audit logs."""
     return get_drone_inspection_audits()
 
+@router.get("/citizen-impact")
+def get_citizen_impact_overview(email: str = "citizen@civiclens.org", full_name: Optional[str] = None):
+    """Returns live citizen karma, badges, and redeemable reward vouchers."""
+    from app.services.gamification import get_citizen_impact_stats
+    return get_citizen_impact_stats(email=email, full_name=full_name)
+
+@router.get("/leaderboard")
+def get_civic_leaderboard():
+    """Returns live ward and city citizen karma leaderboard."""
+    from app.services.gamification import get_ward_leaderboard
+    return get_ward_leaderboard()
+
 
 
 

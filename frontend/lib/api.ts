@@ -210,6 +210,34 @@ export async function fetchPredictiveRisks() {
   return res.json();
 }
 
+export async function fetchClusters() {
+  const res = await apiFetch("/intelligence/clusters");
+  if (!res.ok) await handleResponseError(res, "Failed to fetch clusters");
+  return res.json();
+}
+
+export async function fetchWards() {
+  const res = await apiFetch("/intelligence/wards");
+  if (!res.ok) await handleResponseError(res, "Failed to fetch ward summaries");
+  return res.json();
+}
+
+export async function fetchCitizenImpact(email?: string, fullName?: string) {
+  const params = new URLSearchParams();
+  if (email) params.set("email", email);
+  if (fullName) params.set("full_name", fullName);
+  const qs = params.toString();
+  const res = await apiFetch(`/intelligence/citizen-impact${qs ? `?${qs}` : ""}`);
+  if (!res.ok) await handleResponseError(res, "Failed to fetch citizen impact");
+  return res.json();
+}
+
+export async function fetchLeaderboard() {
+  const res = await apiFetch("/intelligence/leaderboard");
+  if (!res.ok) await handleResponseError(res, "Failed to fetch leaderboard");
+  return res.json();
+}
+
 // User Auth & Profile APIs
 export async function registerUser(payload: AuthRegisterPayload) {
   const res = await apiFetch("/auth/register", {

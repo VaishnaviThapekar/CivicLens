@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import {
   MapPin, Mail, Phone, ExternalLink, Navigation, ZoomIn, ZoomOut,
   Layers, ThumbsUp, ShieldAlert, CheckCircle2, Clock, Search, Sparkles, Filter, Users
@@ -106,6 +106,12 @@ export default function MapVisualizer({
 }: MapVisualizerProps) {
   const currentIssuesList = pins && pins.length > 0 ? pins : MOCK_MAP_ISSUES;
   const [activeIssue, setActiveIssue] = useState<any>(currentIssuesList[0]);
+
+  useEffect(() => {
+    if (pins && pins.length > 0) {
+      setActiveIssue(pins[0]);
+    }
+  }, [pins]);
   const [zoomLevel, setZoomLevel] = useState(120);
   const [mapLayer, setMapLayer] = useState<"terrain" | "satellite">("terrain");
   const [supportedCountMap, setSupportedCountMap] = useState<Record<string, number>>({});

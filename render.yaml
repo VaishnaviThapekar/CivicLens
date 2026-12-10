@@ -1,0 +1,34 @@
+# Render Infrastructure-as-Code Blueprint for CivicLens Backend + PostgreSQL
+services:
+  - type: web
+    name: civiclens-backend
+    runtime: docker
+    dockerfilePath: ./backend/Dockerfile
+    dockerContext: ./backend
+    plan: free
+    healthCheckPath: /health
+    envVars:
+      - key: PORT
+        value: "8000"
+      - key: HOST
+        value: "0.0.0.0"
+      - key: DEMO_MODE
+        value: "false"
+      - key: DISABLE_RATE_LIMIT
+        value: "false"
+      - key: JWT_SECRET
+        generateValue: true
+      - key: CORS_ORIGINS
+        value: "https://civiclens.vercel.app,http://localhost:3000"
+      - key: GOOGLE_CLIENT_ID
+        sync: false
+      - key: DATABASE_URL
+        fromDatabase:
+          name: civiclens-postgres
+          property: connectionString
+
+databases:
+  - name: civiclens-postgres
+    plan: free
+    databaseName: civiclens
+    user: civiclens

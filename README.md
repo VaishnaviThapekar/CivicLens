@@ -3,7 +3,7 @@
 [![CI Pipeline](https://github.com/VaishnaviThapekar/CivicLens/actions/workflows/ci.yml/badge.svg)](https://github.com/VaishnaviThapekar/CivicLens/actions)
 [![FastAPI](https://img.shields.io/badge/Backend-FastAPI_0.110-009688.svg?logo=fastapi)](https://fastapi.tiangolo.com)
 [![Next.js](https://img.shields.io/badge/Frontend-Next.js_14-black.svg?logo=next.js)](https://nextjs.org)
-[![Python Tests](https://img.shields.io/badge/Unit_Tests-117_Passed-brightgreen.svg)](backend/tests)
+[![Python Tests](https://img.shields.io/badge/Unit_Tests-121_Passed-brightgreen.svg)](backend/tests)
 [![License](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
 CivicLens turns citizen reports into verified, prioritized, intelligently routed municipal actions—and verifies whether reported civic problems were actually fixed using multimodal computer vision, spatial clustering, and automated evidence validation.
@@ -114,7 +114,7 @@ pip install -r requirements.txt
 python run.py
 ```
 
-#### 2. Run Backend Unit Tests (117 Tests)
+#### 2. Run Backend Unit Tests (121 Tests)
 ```bash
 cd backend
 python -m pytest tests/ -v
@@ -159,10 +159,19 @@ npm run build
 
 ---
 
+## ☁️ Cloud Deployment (Render + Vercel)
+
+- **Backend + PostgreSQL (`render.yaml`)**: Connect the repository to [Render](https://render.com) as a Blueprint using [`render.yaml`](render.yaml). It provisions a managed PostgreSQL database (`civiclens-postgres`) and deploys the FastAPI Docker service (`civiclens-backend`) with `DEMO_MODE=false`, auto-generated `JWT_SECRET`, and `/health` health checks.
+- **Frontend (`frontend/vercel.json`)**: Import the `frontend/` directory into [Vercel](https://vercel.com) (uses [`frontend/vercel.json`](frontend/vercel.json)) and configure:
+  - `NEXT_PUBLIC_API_URL=https://<your-render-service>.onrender.com/api`
+  - `NEXT_PUBLIC_WS_URL=wss://<your-render-service>.onrender.com/ws`
+
+---
+
 ## 🧪 Testing & Verification Status
 
-- **Backend Pytest**: **117 / 117 tests passing** (100% pass rate).
-- **Frontend Next.js**: **17 / 17 static routes** compiling cleanly without errors.
+- **Backend Pytest**: **121 / 121 tests passing** (100% pass rate).
+- **Frontend Next.js**: `npx tsc --noEmit` clean & **17 / 17 static routes** compiling cleanly without errors.
 - **Continuous Integration**: GitHub Actions automated pipeline testing both backend and frontend on every commit.
 
 ---

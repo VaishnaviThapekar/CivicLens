@@ -1,5 +1,13 @@
-// Configurable API base URL with production environment variable support
+// Configurable API & WebSocket base URLs with production environment variable support
 export const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000/api";
+export const WS_BASE_URL = process.env.NEXT_PUBLIC_WS_URL || "ws://localhost:8000/ws";
+
+export function getWebSocketUrl(): string | null {
+  const token = getStoredAccessToken();
+  if (!token) return null;
+  const separator = WS_BASE_URL.includes("?") ? "&" : "?";
+  return `${WS_BASE_URL}${separator}token=${encodeURIComponent(token)}`;
+}
 
 export function getAuditPdfUrl(wardName?: string): string {
   const base = `${API_BASE_URL}/intelligence/export-audit-pdf`;
@@ -163,6 +171,12 @@ export async function apiFetch(endpoint: string, options: RequestInit = {}, _ret
 export async function fetchComplaints() {
   const res = await apiFetch("/complaints/");
   if (!res.ok) await handleResponseError(res, "Failed to fetch complaints");
+  return res.json();
+}
+
+export async function fetchMyComplaints() {
+  const res = await apiFetch("/complaints/my");
+  if (!res.ok) await handleResponseError(res, "Failed to fetch your complaints");
   return res.json();
 }
 

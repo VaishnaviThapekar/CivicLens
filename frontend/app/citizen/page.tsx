@@ -2,14 +2,16 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import {
   Award, CheckCircle2, Clock, Camera, AlertTriangle, Eye, Sparkles,
   UserCheck, ShieldCheck, ArrowRight, RefreshCw, Inbox, MapPin,
-  Bell, Globe, Phone, Mail, User, Shield, Lock
+  Bell, Globe, Phone, Mail, User, Shield, Lock, LogOut
 } from "lucide-react";
-import { fetchComplaints } from "@/lib/api";
+import { fetchMyComplaints, fetchComplaints, clearAuthSession } from "@/lib/api";
 
 export default function CitizenProfileDashboard() {
+  const router = useRouter();
   const [userSession, setUserSession] = useState<any>(null);
   const [complaints, setComplaints] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
@@ -30,13 +32,24 @@ export default function CitizenProfileDashboard() {
   const loadComplaints = async () => {
     setLoading(true);
     try {
-      const c = await fetchComplaints();
+      const c = await fetchMyComplaints();
       setComplaints(c);
-    } catch (err) {
-      console.error(err);
+    } catch {
+      try {
+        const publicList = await fetchComplaints();
+        setComplaints(publicList);
+      } catch (err) {
+        console.error(err);
+      }
     } finally {
       setLoading(false);
     }
+  };
+
+  const handleSignOut = () => {
+    clearAuthSession();
+    setUserSession(null);
+    router.push("/auth");
   };
 
   // If no active logged in user session, show clean Auth Guard Prompt
@@ -54,7 +67,7 @@ export default function CitizenProfileDashboard() {
         </div>
 
         <Link
-          href="/"
+          href="/auth"
           className="w-full py-3.5 rounded-2xl bg-[#287C73] hover:bg-[#1F645D] text-white font-extrabold text-xs shadow-md flex items-center justify-center gap-2 transition-all teal-glow"
         >
           🔑 Sign In / Create Account &rarr;
@@ -95,12 +108,21 @@ export default function CitizenProfileDashboard() {
           </div>
         </div>
 
-        <Link
-          href="/report"
-          className="px-6 py-3.5 rounded-2xl bg-[#287C73] hover:bg-[#1F645D] text-white font-extrabold text-xs shadow-lg shadow-[#287C73]/20 flex items-center gap-2 transition-all teal-glow"
-        >
-          <Camera className="w-4 h-4" /> 📸 Report New Issue
-        </Link>
+        <div className="flex items-center gap-3">
+          <Link
+            href="/report"
+            className="px-6 py-3.5 rounded-2xl bg-[#287C73] hover:bg-[#1F645D] text-white font-extrabold text-xs shadow-lg shadow-[#287C73]/20 flex items-center gap-2 transition-all teal-glow"
+          >
+            <Camera className="w-4 h-4" /> 📸 Report New Issue
+          </Link>
+          <button
+            type="button"
+            onClick={handleSignOut}
+            className="px-4 py-3.5 rounded-2xl border border-[#E7E9E4] hover:border-rose-300 hover:text-rose-600 text-[#4B6363] font-extrabold text-xs flex items-center gap-1.5 transition-all"
+          >
+            <LogOut className="w-4 h-4" /> Sign Out
+          </button>
+        </div>
       </div>
 
       {/* Navigation Tabs */}

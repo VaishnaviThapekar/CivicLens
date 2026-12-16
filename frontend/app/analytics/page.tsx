@@ -2,27 +2,36 @@
 
 import { useEffect, useState } from "react";
 import { BarChart3, Zap, ShieldAlert, TrendingUp, AlertTriangle, Activity, Wifi, Radio, Plane, Truck, Wrench, Layers } from "lucide-react";
-import { fetchPredictiveRisks, apiFetch, getAuditPdfUrl } from "@/lib/api";
+import { fetchPredictiveRisks, fetchAnomalies, apiFetch, getAuditPdfUrl } from "@/lib/api";
 import CPGRAMSSyncBadge from "@/components/CPGRAMSSyncBadge";
 import IoTSensorWidget from "@/components/IoTSensorWidget";
 
 export default function PredictiveAnalyticsPage() {
   const [risks, setRisks] = useState<any[]>([]);
+  const [anomalies, setAnomalies] = useState<any>(null);
   const [materials, setMaterials] = useState<any>(null);
   const [thermalLeaks, setThermalLeaks] = useState<any>(null);
 
   useEffect(() => {
     async function loadData() {
-      const data = await fetchPredictiveRisks();
-      setRisks(data);
+      const [riskRes, anomRes, matRes, leakRes] = await Promise.allSettled([
+        fetchPredictiveRisks(),
+        fetchAnomalies(),
+        apiFetch("/intelligence/material-quantify"),
+        apiFetch("/intelligence/thermal-leaks"),
+      ]);
 
-      try {
-        const mRes = await apiFetch("/intelligence/material-quantify");
-        const tRes = await apiFetch("/intelligence/thermal-leaks");
-        if (mRes.ok) setMaterials(await mRes.json());
-        if (tRes.ok) setThermalLeaks(await tRes.json());
-      } catch (e) {
-        console.error("Telemetry fetch error", e);
+      if (riskRes.status === "fulfilled" && Array.isArray(riskRes.value)) {
+        setRisks(riskRes.value);
+      }
+      if (anomRes.status === "fulfilled") {
+        setAnomalies(anomRes.value);
+      }
+      if (matRes.status === "fulfilled" && matRes.value.ok) {
+        setMaterials(await matRes.value.json());
+      }
+      if (leakRes.status === "fulfilled" && leakRes.value.ok) {
+        setThermalLeaks(await leakRes.value.json());
       }
     }
     loadData();
@@ -128,6 +137,32 @@ export default function PredictiveAnalyticsPage() {
                 </div>
               </div>
             ))}
+          </div>
+        </div>
+      )}
+
+      {/* Live Weather & Volume Velocity Telemetry */}
+      {anomalies && (
+        <div className="bg-white border border-[#E7E9E4] p-6 rounded-3xl shadow-sm grid grid-cols-1 md:grid-cols-4 gap-4">
+          <div className="bg-[#F7F6F2] p-4 rounded-2xl border border-[#E7E9E4]">
+            <span className="text-[10px] font-bold text-[#4B6363] block uppercase">24h Complaint Velocity</span>
+            <strong className="text-xl font-black text-[#102C2B]">{anomalies.recent_24h_velocity ?? anomalies.today_reports_count ?? 0} Reports</strong>
+            <span className="text-[11px] text-[#287C73] font-bold block mt-0.5">{anomalies.spike_ratio}</span>
+          </div>
+          <div className="bg-[#F7F6F2] p-4 rounded-2xl border border-[#E7E9E4]">
+            <span className="text-[10px] font-bold text-[#4B6363] block uppercase">Rainfall Forecast</span>
+            <strong className="text-xl font-black text-[#287C73]">{anomalies.weather_correlation?.rainfall_mm ?? 0} mm</strong>
+            <span className="text-[11px] text-[#4B6363] block mt-0.5">Temp: {anomalies.weather_correlation?.temp_c ?? 29}°C</span>
+          </div>
+          <div className="bg-[#F7F6F2] p-4 rounded-2xl border border-[#E7E9E4]">
+            <span className="text-[10px] font-bold text-[#4B6363] block uppercase">Waterlogging Risk</span>
+            <strong className="text-xl font-black text-[#D94F4F]">{anomalies.weather_correlation?.waterlogging_risk_percent ?? 5}%</strong>
+            <span className="text-[11px] text-[#4B6363] block mt-0.5">Drainage Index: {anomalies.weather_correlation?.drainage_clog_index}</span>
+          </div>
+          <div className="bg-[#F7F6F2] p-4 rounded-2xl border border-[#E7E9E4]">
+            <span className="text-[10px] font-bold text-[#4B6363] block uppercase">Telemetry Source</span>
+            <strong className="text-xs font-extrabold text-[#102C2B] block mt-1">{anomalies.weather_correlation?.weather_source || "baseline"}</strong>
+            <span className="text-[11px] text-[#287C73] font-bold block mt-0.5">{anomalies.anomaly_alert}</span>
           </div>
         </div>
       )}

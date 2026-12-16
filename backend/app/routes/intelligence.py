@@ -139,8 +139,8 @@ def get_predictive_civic_risks():
 def get_anomaly_detection_report():
     complaints = db_store.get_all_complaints()
     c_count = len(complaints)
-    # Bug 29 Fix: Pass actual complaint count directly without artificial fallback
-    return detect_emerging_anomalies(today_reports_count=c_count, baseline_daily_norm=5)
+    # Pass actual complaint records and live count for velocity & weather correlation
+    return detect_emerging_anomalies(today_reports_count=c_count, baseline_daily_norm=5, complaints=complaints)
 
 @router.get("/iot-sensors")
 def get_iot_sensor_data():

@@ -238,6 +238,12 @@ export async function fetchLeaderboard() {
   return res.json();
 }
 
+export async function fetchAnomalies() {
+  const res = await apiFetch("/intelligence/anomalies");
+  if (!res.ok) await handleResponseError(res, "Failed to fetch anomaly telemetry");
+  return res.json();
+}
+
 // User Auth & Profile APIs
 export async function registerUser(payload: AuthRegisterPayload) {
   const res = await apiFetch("/auth/register", {

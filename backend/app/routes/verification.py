@@ -4,8 +4,8 @@ from typing import Optional, List, Dict, Any
 from datetime import datetime
 
 from app.db.store import db_store
-from app.services.ai_vision import verify_resolution
-from app.models.schemas import ResolutionVerificationResult, ComplaintStatus
+from app.services.ai_vision import verify_resolution, analyze_image
+from app.models.schemas import ResolutionVerificationResult, AIDetectionDetails, ComplaintStatus
 
 from app.routes.complaints import validate_status_transition
 from app.routes.auth import get_current_user, require_role
@@ -25,6 +25,21 @@ class CitizenFeedbackSubmission(BaseModel):
     complaint_id: str
     feedback: str  # YES_FIXED, NO_STILL_EXISTS, PARTIALLY_FIXED
     citizen_notes: Optional[str] = None
+
+class ImageInspectionRequest(BaseModel):
+    image_url: str
+    description: str = ""
+
+@router.post("/inspect-image", response_model=AIDetectionDetails)
+def inspect_defect_image(
+    payload: ImageInspectionRequest,
+    current_user: Dict[str, Any] = Depends(get_current_user)
+):
+    """Runs ONNX / connected-grid pixel saliency inspection on an uploaded image or base64 snapshot."""
+    result = analyze_image(payload.image_url, payload.description)
+    if not result:
+        raise HTTPException(status_code=400, detail="Image input or description required for visual inspection")
+    return result
 
 @router.post("/verify-resolution", response_model=ResolutionVerificationResult)
 def verify_officer_resolution(

@@ -117,6 +117,13 @@ def get_ward_summaries():
         )
     return summaries
 
+@router.get("/wards/geojson")
+def get_ward_geojson_boundaries():
+    """Returns municipal ward boundary polygons as an RFC 7946 GeoJSON FeatureCollection."""
+    from app.services.geo_intelligence import get_ward_boundaries_geojson
+    complaints = db_store.get_all_complaints()
+    return get_ward_boundaries_geojson(complaints)
+
 @router.get("/priority-score")
 def get_priority_score_sample():
     return calculate_priority_score(category="Roads", description="Pothole near college gate", reports_count=5)

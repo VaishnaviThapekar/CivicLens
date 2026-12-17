@@ -190,7 +190,7 @@ export default function SupervisorPortal() {
             </div>
           ) : (
             <div className="text-center py-16 text-[#94A3B8] text-xs">
-              Click <strong>"1-Click Sync CPGRAMS"</strong> to synchronize municipal complaints with the National Grievance Portal.
+              Click <strong>&quot;1-Click Sync CPGRAMS&quot;</strong> to synchronize municipal complaints with the National Grievance Portal.
             </div>
           )}
         </div>

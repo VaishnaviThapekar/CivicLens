@@ -222,6 +222,12 @@ export async function fetchWards() {
   return res.json();
 }
 
+export async function fetchWardsGeoJson() {
+  const res = await apiFetch("/intelligence/wards/geojson");
+  if (!res.ok) await handleResponseError(res, "Failed to fetch ward GeoJSON");
+  return res.json();
+}
+
 export async function fetchCitizenImpact(email?: string, fullName?: string) {
   const params = new URLSearchParams();
   if (email) params.set("email", email);

@@ -55,6 +55,11 @@ jobs:
           cd frontend
           npm ci
 
+      - name: Lint Next.js frontend
+        run: |
+          cd frontend
+          npm run lint
+
       - name: Typecheck Next.js frontend
         run: |
           cd frontend

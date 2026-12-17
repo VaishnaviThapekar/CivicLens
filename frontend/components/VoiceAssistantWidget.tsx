@@ -121,7 +121,7 @@ export default function VoiceAssistantWidget() {
           {transcript && (
             <div className="p-3 rounded-2xl bg-[#F7F6F2] border border-[#E7E9E4] text-xs font-semibold text-[#102C2B]">
               <span className="text-[10px] text-[#287C73] font-black block uppercase">Transcribed Speech:</span>
-              "{transcript}"
+              &ldquo;{transcript}&rdquo;
             </div>
           )}
 

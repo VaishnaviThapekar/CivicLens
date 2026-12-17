@@ -113,7 +113,7 @@ export default function PublicCityExploration() {
           📍 Live City Intelligence Grid
         </span>
         <h1 className="text-4xl sm:text-5xl font-black text-[#102C2B] tracking-tight">
-          WHAT'S HAPPENING IN YOUR CITY?
+          WHAT&apos;S HAPPENING IN YOUR CITY?
         </h1>
         <p className="text-base text-[#4B6363] font-medium max-w-xl mx-auto">
           Explore civic issues, emerging hotspots, and participate in ward budget voting across the city.

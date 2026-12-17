@@ -1,4 +1,5 @@
-from typing import Dict, Any, Optional
+import re
+from typing import Dict, Any, Optional, List, Tuple
 from app.models.schemas import LocationData
 from app.services.duplicate_detector import calculate_haversine_distance_meters
 
@@ -45,10 +46,85 @@ WARD_BOUNDARIES = {
     }
 }
 
+
+def parse_wkt_polygon(wkt: str) -> List[List[float]]:
+    """Parses a PostGIS WKT POLYGON string into GeoJSON [lng, lat] ring coordinates."""
+    match = re.search(r"POLYGON\(\(([^)]+)\)\)", wkt)
+    if not match:
+        return []
+    coords: List[List[float]] = []
+    for pair in match.group(1).split(","):
+        parts = pair.strip().split()
+        if len(parts) >= 2:
+            coords.append([float(parts[0]), float(parts[1])])
+    return coords
+
+
+def point_in_polygon(lat: float, lng: float, ring: List[List[float]]) -> bool:
+    """Ray-casting Point-in-Polygon containment check against [lng, lat] GeoJSON ring."""
+    if len(ring) < 3:
+        return False
+    inside = False
+    n = len(ring)
+    j = n - 1
+    for i in range(n):
+        xi, yi = ring[i][0], ring[i][1]
+        xj, yj = ring[j][0], ring[j][1]
+        intersects = ((yi > lat) != (yj > lat)) and (
+            lng < (xj - xi) * (lat - yi) / ((yj - yi) or 1e-12) + xi
+        )
+        if intersects:
+            inside = not inside
+        j = i
+    return inside
+
+
+def get_ward_boundaries_geojson(complaints: Optional[List[Any]] = None) -> Dict[str, Any]:
+    """Exports ward boundaries as an RFC 7946 GeoJSON FeatureCollection with live incident counts."""
+    if complaints is None:
+        try:
+            from app.db.store import db_store
+            complaints = db_store.get_all_complaints()
+        except Exception:
+            complaints = []
+
+    counts: Dict[str, int] = {}
+    for c in complaints:
+        w = getattr(getattr(c, "location", None), "ward", None)
+        if w:
+            counts[w] = counts.get(w, 0) + 1
+
+    features = []
+    for ward_id, data in WARD_BOUNDARIES.items():
+        ring = parse_wkt_polygon(data["postgis_wkt"])
+        features.append({
+            "type": "Feature",
+            "id": ward_id,
+            "properties": {
+                "ward_id": ward_id,
+                "ward_name": data["ward_name"],
+                "zone": data["zone"],
+                "city": data["city"],
+                "centroid": [data["centroid_lng"], data["centroid_lat"]],
+                "complaint_count": counts.get(ward_id, 0),
+            },
+            "geometry": {
+                "type": "Polygon",
+                "coordinates": [ring],
+            },
+        })
+
+    return {
+        "type": "FeatureCollection",
+        "name": "CivicLens_Municipal_Ward_Boundaries",
+        "features": features,
+    }
+
+
 def resolve_geolocation(lat: float, lng: float, preferred_ward: Optional[str] = None) -> LocationData:
     """
-    Bugs 19 & 20 Fixes: Point-in-Polygon & Proximity Geospatial Reverse Geocoding Engine.
-    Determines municipal Ward, Zone, Road, and Landmark dynamically based on actual GPS coordinates.
+    Point-in-Polygon & Proximity Geospatial Reverse Geocoding Engine.
+    Checks true polygon containment first, then falls back to closest ward centroid.
     Safeguards against silent default fallback if location is missing/unknown.
     """
     if lat == 0.0 and lng == 0.0:
@@ -66,6 +142,13 @@ def resolve_geolocation(lat: float, lng: float, preferred_ward: Optional[str] = 
         )
 
     matched_ward_key = preferred_ward if preferred_ward in WARD_BOUNDARIES else None
+
+    if not matched_ward_key:
+        for w_key, data in WARD_BOUNDARIES.items():
+            ring = parse_wkt_polygon(data["postgis_wkt"])
+            if point_in_polygon(lat, lng, ring):
+                matched_ward_key = w_key
+                break
 
     if not matched_ward_key:
         min_dist = float("inf")

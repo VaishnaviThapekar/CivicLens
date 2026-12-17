@@ -6,6 +6,8 @@ build/
 dist/
 *.log
 *.tsbuildinfo
+test-results/
+playwright-report/
 
 # Python / FastAPI
 __pycache__/
